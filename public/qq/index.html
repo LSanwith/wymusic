@@ -181,8 +181,13 @@
                 <button type="button" id="go">搜索</button>
             </div>
             <div class="row" style="margin-top:12px">
-                <input type="text" id="api-key" placeholder="播放口令（服务端设了 QQ_API_KEY 才需要）" style="flex:1 1 260px">
-                <span class="hint" style="margin:0">只存在本机浏览器</span>
+                <input type="password" id="api-key" placeholder="播放口令（服务端设了 QQ_API_KEY 才需要）" style="flex:1 1 220px" autocomplete="off">
+                <select id="quality" style="padding:10px 12px;border-radius:10px;border:1px solid var(--card-border);background:rgba(0,0,0,.25);color:var(--fg)">
+                    <option value="flac">无损（flac）</option>
+                    <option value="320">320k</option>
+                    <option value="128" selected>128k</option>
+                </select>
+                <span class="hint" style="margin:0">口令只存本机 Cookie，不进地址栏</span>
             </div>
             <div id="list" style="margin-top:12px"></div>
             <audio id="player" controls hidden></audio>
@@ -256,9 +261,9 @@
             function play(s, btn) {
                 btn.disabled = true;
                 tip('正在取播放地址…');
-                var k = $('api-key').value.trim();
+                var q = $('quality').value || '128';
             fetch('/qq/song/url?songmid=' + encodeURIComponent(s.songmid) +
-                  (k ? '&key=' + encodeURIComponent(k) : ''))
+                  '&quality=' + encodeURIComponent(q))
                     .then(function (r) { return r.json(); })
                     .then(function (j) {
                         btn.disabled = false;
@@ -267,7 +272,9 @@
                             a.hidden = false;
                             a.src = j.url;
                             a.play();
-                            tip('正在播放：' + s.name + '（' + (j.quality || '') + '）', 'ok');
+                            var ql = j.qualityLabel || j.quality || '';
+                            tip('正在播放：' + s.name + '（' + ql +
+                                (j.fallback ? '，原音质没有，已自动降级' : '') + '）', 'ok');
                         } else {
                             tip((j && j.msg) || '取播放地址失败', 'err');
                         }
@@ -315,12 +322,25 @@
                     });
             }
 
-            // 口令存在本机，刷新不用重填
-            try {
-                $('api-key').value = localStorage.getItem('qq_api_key') || '';
-            } catch (e) { /* 隐私模式忽略 */ }
+            // 口令写进同站 Cookie（qq_key），请求里不带 key，地址栏和日志都看不到它
+            function readCookie(name) {
+                var m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+                return m ? decodeURIComponent(m[1]) : '';
+            }
+            $('api-key').value = readCookie('qq_key');
             $('api-key').addEventListener('change', function () {
-                try { localStorage.setItem('qq_api_key', this.value.trim()); } catch (e) {}
+                var v = this.value.trim();
+                document.cookie = 'qq_key=' + encodeURIComponent(v) +
+                    '; path=/; max-age=' + (v ? 60 * 60 * 24 * 365 : 0) + '; SameSite=Lax';
+            });
+
+            // 音质选择也记在本机
+            try {
+                var savedQ = localStorage.getItem('qq_quality');
+                if (savedQ) $('quality').value = savedQ;
+            } catch (e) {}
+            $('quality').addEventListener('change', function () {
+                try { localStorage.setItem('qq_quality', this.value); } catch (e) {}
             });
 
             $('go').addEventListener('click', run);

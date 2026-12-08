@@ -241,17 +241,24 @@ async function lyric(songmid) {
  * 播放链接。
  * 返回 { url, quality } 或 { url: null, reason }。
  */
+const QUALITY_ORDER = ['flac', '320', '128']
+const QUALITY_INFO = {
+  128: { prefix: 'C400', ext: '.m4a', label: '128k' },
+  320: { prefix: 'M500', ext: '.mp3', label: '320k' },
+  flac: { prefix: 'F000', ext: '.flac', label: '无损' },
+}
+
+/**
+ * 播放链接。
+ * quality 是「想要的音质」，拿不到时自动往下退（flac → 320 → 128），
+ * 返回里带上实际拿到的音质和是否降级过。
+ */
 async function songUrl(songmid, quality) {
-  const key = `u:${songmid}:${quality || '128'}`
+  const want = QUALITY_INFO[quality] ? quality : '128'
+  const key = `u:${songmid}:${want}`
   const hit = cacheGet(key)
   if (hit) return hit
 
-  const q = String(quality || '128')
-  const prefix = { 128: 'C400', 320: 'M500', flac: 'F000' }[q] || 'C400'
-  const ext = prefix === 'F000' ? '.flac' : prefix === 'M500' ? '.mp3' : '.m4a'
-
-  // 文件名用的是 file.media_mid，不是 songmid —— 两者经常不一样，
-  // 拿 songmid 拼出来的地址 CDN 上是 404。
   let mediaMid = ''
   try {
     const d = await detail(songmid)
@@ -259,39 +266,56 @@ async function songUrl(songmid, quality) {
   } catch {
     /* 拿不到详情就退回 songmid 试一把 */
   }
+  const fileMid = mediaMid || songmid
 
-  let data
-  try {
-    data = await musicu('vkey.GetVkeyServer', 'CgiGetVkey', {
-      guid: '10000',
-      songmid: [songmid],
-      songtype: [0],
-      uin: '0',
-      loginflag: 1,
-      platform: '20',
-      filename: [prefix + (mediaMid || songmid) + ext],
-    })
-  } catch (e) {
-    return { url: null, reason: '上游失败：' + (e.message || e) }
-  }
+  // 从想要的音质开始，按 flac → 320 → 128 往下试
+  const from = QUALITY_ORDER.indexOf(want)
+  const candidates = QUALITY_ORDER.slice(from === -1 ? 2 : from)
 
-  const info = (data && data.midurlinfo && data.midurlinfo[0]) || {}
-  const sip = (data && data.sip && data.sip[0]) || ''
-  if (!info.purl) {
-    const needLogin = info.result === 104003
-    return {
-      url: null,
-      reason: needLogin
-        ? cookie()
-          ? '这首歌需要 VIP 或已下架（104003）'
-          : '播放链接需要登录态：在服务端配置 QQ_MUSIC_COOKIE（QQ 音乐网页版 Cookie）'
-        : '拿不到播放地址（result=' + info.result + '）',
-      result: info.result,
+  const tried = []
+  for (const q of candidates) {
+    const info = QUALITY_INFO[q]
+    let data
+    try {
+      data = await musicu('vkey.GetVkeyServer', 'CgiGetVkey', {
+        guid: '10000',
+        songmid: [songmid],
+        songtype: [0],
+        uin: '0',
+        loginflag: 1,
+        platform: '20',
+        filename: [info.prefix + fileMid + info.ext],
+      })
+    } catch (e) {
+      tried.push(q + ': ' + (e.message || e))
+      continue
     }
+    const item = (data && data.midurlinfo && data.midurlinfo[0]) || {}
+    if (item.purl) {
+      const sip = (data.sip && data.sip[0]) || ''
+      const out = {
+        url: sip + item.purl,
+        quality: q,
+        qualityLabel: info.label,
+        fallback: q !== want,
+        size: item.filesize || null,
+      }
+      cacheSet(key, out)
+      return out
+    }
+    tried.push(q + ': result ' + item.result)
   }
-  const out = { url: sip + info.purl, quality: q, size: info.filesize || null }
-  cacheSet(key, out)
-  return out
+
+  const needLogin = tried.some((t) => t.includes('104003'))
+  return {
+    url: null,
+    reason: needLogin
+      ? cookie()
+        ? '这首歌需要 VIP 或已下架（104003）'
+        : '播放链接需要登录态：在服务端配置 QQ_MUSIC_COOKIE（QQ 音乐网页版 Cookie）'
+      : '拿不到播放地址（' + tried.join('；') + '）',
+    tried,
+  }
 }
 
 module.exports = { search, detail, lyric, songUrl, hasCookie: () => !!cookie() }

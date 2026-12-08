@@ -9,13 +9,18 @@ const qq = require('../plugins/qqMusic.js')
 module.exports = async (query) => {
   // 播放链接等于「用我的账号额度换地址」，配置了 QQ_API_KEY 就必须带口令，
   // 否则 API 一公开，谁都能刷。
+  // 口令优先从 Cookie 读（qq_key），这样地址栏和日志里都不会出现它；
+  // 命令行调试才用 ?key=。
   const key = String(process.env.QQ_API_KEY || '').trim()
-  if (key && String(query.key || '') !== key) {
+  const given =
+    (query.cookie && String(query.cookie.qq_key || '')) ||
+    String(query.key || '')
+  if (key && given !== key) {
     return {
       status: 401,
       body: {
         code: 401,
-        msg: '这个接口需要口令：/qq/song/url?songmid=…&key=…',
+        msg: '这个接口需要口令：页面上填一次（存在本机 Cookie）即可',
       },
     }
   }
@@ -50,7 +55,14 @@ module.exports = async (query) => {
     }
     return {
       status: 200,
-      body: { code: 200, songmid, ...r },
+      body: {
+        code: 200,
+        songmid,
+        quality: r.quality,
+        qualityLabel: r.qualityLabel,
+        fallback: r.fallback,
+        ...r,
+      },
     }
   } catch (e) {
     return {
