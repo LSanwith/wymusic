@@ -207,6 +207,7 @@ async function detail(songmid) {
   if (!t) return null
   const out = {
     songmid: t.mid,
+    mediaMid: (t.file && t.file.media_mid) || '',
     name: t.name,
     singers: (t.singer || []).map((x) => x.name).filter(Boolean),
     album: (t.album && t.album.name) || '',
@@ -249,6 +250,16 @@ async function songUrl(songmid, quality) {
   const prefix = { 128: 'C400', 320: 'M500', flac: 'F000' }[q] || 'C400'
   const ext = prefix === 'F000' ? '.flac' : prefix === 'M500' ? '.mp3' : '.m4a'
 
+  // 文件名用的是 file.media_mid，不是 songmid —— 两者经常不一样，
+  // 拿 songmid 拼出来的地址 CDN 上是 404。
+  let mediaMid = ''
+  try {
+    const d = await detail(songmid)
+    mediaMid = (d && d.mediaMid) || ''
+  } catch {
+    /* 拿不到详情就退回 songmid 试一把 */
+  }
+
   let data
   try {
     data = await musicu('vkey.GetVkeyServer', 'CgiGetVkey', {
@@ -258,7 +269,7 @@ async function songUrl(songmid, quality) {
       uin: '0',
       loginflag: 1,
       platform: '20',
-      filename: [prefix + songmid + ext],
+      filename: [prefix + (mediaMid || songmid) + ext],
     })
   } catch (e) {
     return { url: null, reason: '上游失败：' + (e.message || e) }
