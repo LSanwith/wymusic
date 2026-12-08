@@ -6,9 +6,11 @@
 //   - 歌词：c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg
 //   - 播放：u.y.qq.com/cgi-bin/musicu.fcg  vkey.GetVkeyServer
 //
-// 播放链接需要登录态：没配 QQ_MUSIC_COOKIE 时，腾讯会给匿名请求返回
-// 104003（无版权/需要登录），这时我们明确回一句「需要配置 Cookie」，
-// 而不是假装成功。Cookie 配好后 VIP 账号能拿到的音质也跟着账号走。
+// 播放链接需要登录态：没配 QQ_MUSIC_COOKIE 时腾讯一律返回 104003，
+// 这时接口会明确回 needCookie，而不是假装成功。
+//
+// 搜索有多个上游，按顺序回退（不同出口 IP 能用的接口不一样，
+// 比如 Vercel 的函数出口常常被 c.y.qq.com 拒，但 musicu 能过）。
 const axios = require('axios')
 
 const UA =
@@ -29,7 +31,6 @@ function cacheGet(key) {
 }
 
 function cacheSet(key, data) {
-  // 简单上限，避免长期运行把内存吃满
   if (cache.size > 800) cache.clear()
   cache.set(key, { at: Date.now(), data })
 }
@@ -65,13 +66,25 @@ async function musicu(module, method, param, extra) {
   return r.data
 }
 
-/** 搜索歌曲 */
-async function search(keywords, options) {
-  const opts = options || {}
-  const key = `s:${keywords}:${opts.page || 1}:${opts.limit || 20}`
-  const hit = cacheGet(key)
-  if (hit) return hit
+function shapeSong(s) {
+  return {
+    songmid: s.songmid || s.mid,
+    name: s.songname || s.name || s.title || '',
+    singers: (s.singer || s.singers || [])
+      .map((x) => (typeof x === 'string' ? x : x.name))
+      .filter(Boolean),
+    album:
+      (typeof s.album === 'string' ? s.album : s.album && s.album.name) ||
+      s.albumname ||
+      '',
+    albumMid: (s.album && s.album.mid) || s.albummid || s.albumMid || '',
+    duration: s.interval || s.duration || 0,
+    pay: !!(s.pay && s.pay.pay_play),
+  }
+}
 
+/** 方案一：H5 搜索接口（匿名可用，最容易拿到分页和总数） */
+async function searchH5(keywords, page, limit) {
   const res = await axios.get(
     'https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp',
     {
@@ -89,8 +102,8 @@ async function search(keywords, options) {
         catZhida: 1,
         t: 0,
         flag_qc: 0,
-        p: opts.page || 1,
-        n: Math.min(Math.max(opts.limit || 20, 1), 50),
+        p: page,
+        n: limit,
         remoteplace: 'txt.mqq.all',
       },
       headers: headers(),
@@ -98,19 +111,88 @@ async function search(keywords, options) {
     },
   )
   const data = (res.data && res.data.data && res.data.data.song) || {}
-  const songs = (data.list || []).map((s) => ({
-    songmid: s.songmid,
-    name: s.songname,
-    singers: (s.singer || []).map((x) => x.name).filter(Boolean),
-    album: s.albumname || '',
-    albumMid: s.albummid || '',
-    duration: s.interval || 0,
-    // 有版权/可试听信息，上游不给就按 null
-    pay: s.pay && s.pay.pay_play ? true : false,
-  }))
-  const out = { total: data.totalnum || songs.length, songs }
-  cacheSet(key, out)
-  return out
+  return {
+    total: data.totalnum || (data.list || []).length,
+    songs: (data.list || []).map(shapeSong),
+  }
+}
+
+/** 方案二：musicu 搜索（出口 IP 被 H5 接口拒时用它） */
+async function searchMusicu(keywords, page, limit) {
+  const data = await musicu(
+    'music.search.SearchCgiService',
+    'DoSearchForQQMusicDesktop',
+    {
+      num_per_page: limit,
+      page_num: page,
+      query: keywords,
+      search_type: 0,
+      grp: 1,
+    },
+  )
+  const body = (data && data.body) || {}
+  const list = (body.song && body.song.list) || []
+  return {
+    total: (body.song && body.song.totalnum) || list.length,
+    songs: list.map(shapeSong),
+  }
+}
+
+/** 方案三：搜索联想（结果少，但几乎不会被拦） */
+async function searchSmartbox(keywords, page, limit) {
+  const res = await axios.get(
+    'https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg',
+    {
+      params: { key: keywords, format: 'json', g_tk: 5381 },
+      headers: headers(),
+      timeout: 15000,
+    },
+  )
+  const data = (res.data && res.data.data) || {}
+  const list = (data.song && (data.song.itemlist || data.song.list)) || []
+  const songs = list.slice(0, limit).map((s) =>
+    shapeSong({
+      songmid: s.mid || s.id,
+      name: s.name,
+      singers: String(s.singer || '')
+        .split(/[&、/]/)
+        .filter(Boolean),
+      album: '',
+      duration: 0,
+    }),
+  )
+  return { total: songs.length, songs }
+}
+
+/** 搜索（带回退），返回 { total, songs, source } */
+async function search(keywords, options) {
+  const opts = options || {}
+  const page = Math.max(Number(opts.page) || 1, 1)
+  const limit = Math.min(Math.max(Number(opts.limit) || 20, 1), 50)
+  const key = `s:${keywords}:${page}:${limit}`
+  const hit = cacheGet(key)
+  if (hit) return hit
+
+  const errors = []
+  const plans = [
+    ['h5', () => searchH5(keywords, page, limit)],
+    ['musicu', () => searchMusicu(keywords, page, limit)],
+    ['smartbox', () => searchSmartbox(keywords, page, limit)],
+  ]
+  for (const [name, run] of plans) {
+    try {
+      const out = await run()
+      if (out.songs.length) {
+        const data = { ...out, source: name }
+        cacheSet(key, data)
+        return data
+      }
+      errors.push(name + ': 空结果')
+    } catch (e) {
+      errors.push(name + ': ' + (e.message || e))
+    }
+  }
+  throw new Error('所有搜索上游都失败（' + errors.join('；') + '）')
 }
 
 /** 歌曲详情 */
@@ -149,11 +231,7 @@ async function lyric(songmid) {
     },
   )
   const d = res.data || {}
-  const out = {
-    songmid,
-    lyric: d.lyric || '',
-    trans: d.trans || '',
-  }
+  const out = { songmid, lyric: d.lyric || '', trans: d.trans || '' }
   cacheSet(key, out)
   return out
 }
@@ -161,7 +239,6 @@ async function lyric(songmid) {
 /**
  * 播放链接。
  * 返回 { url, quality } 或 { url: null, reason }。
- * 没配 Cookie 时腾讯一律 104003，这里直接给明确原因。
  */
 async function songUrl(songmid, quality) {
   const key = `u:${songmid}:${quality || '128'}`
@@ -178,7 +255,7 @@ async function songUrl(songmid, quality) {
       guid: '10000',
       songmid: [songmid],
       songtype: [0],
-      uin: cookie() ? '0' : '0',
+      uin: '0',
       loginflag: 1,
       platform: '20',
       filename: [prefix + songmid + ext],

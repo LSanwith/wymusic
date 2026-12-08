@@ -23,6 +23,7 @@ module.exports = async (query) => {
         page,
         limit,
         total: data.total,
+        source: data.source,
         songs: data.songs.map((s) => ({
           ...s,
           api: '/qq/song/detail?songmid=' + s.songmid,
