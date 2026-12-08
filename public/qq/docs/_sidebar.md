@@ -1,0 +1,6 @@
+- [首页](home.md)
+- [搜索歌曲](search.md)
+- [歌曲详情](song.md)
+- [歌词](lyric.md)
+- [播放链接](url.md)
+- [服务状态](status.md)

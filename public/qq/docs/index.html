@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <title>Sanwith的QQ音乐API · 文档</title>
+  <link rel="icon" href="/docs/logo.svg">
+  <link rel="stylesheet" href="https://unpkg.com/docsify@4.11.3/lib/themes/dark.css" id="theme-css">
+  <style>
+    body {
+      background: #0a0a0c;
+      background-image:
+        radial-gradient(900px 500px at 15% 0%, rgba(49, 194, 124, 0.16), transparent 60%),
+        radial-gradient(800px 460px at 85% 10%, rgba(66, 133, 244, 0.15), transparent 62%);
+      background-attachment: fixed;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .sidebar {
+      background: rgba(12, 12, 16, 0.82);
+      backdrop-filter: blur(10px);
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .sidebar ul li a { color: rgba(255, 255, 255, 0.78); }
+    .sidebar ul li.active > a { color: #7ee2a8; font-weight: 600; }
+    .content { max-width: 880px; }
+    .markdown-section {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 28px 30px;
+    }
+    .markdown-section h1 { color: #fff; }
+    .markdown-section h2 {
+      color: #cfe9ff;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 6px;
+    }
+    .markdown-section a { color: #8ec5ff; }
+    .markdown-section code {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffd479;
+      border-radius: 5px;
+    }
+    .markdown-section pre {
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+    }
+    .markdown-section pre > code { color: #e6e6e6; background: none; }
+    .markdown-section table {
+      border-collapse: collapse;
+      display: table;
+      width: 100%;
+    }
+    .markdown-section th,
+    .markdown-section td {
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 8px 12px;
+    }
+    .markdown-section th { background: rgba(255, 255, 255, 0.06); color: #fff; }
+    .markdown-section blockquote {
+      border-left: 4px solid rgba(255, 178, 122, 0.8);
+      background: rgba(255, 178, 122, 0.08);
+      color: #ffd9bd;
+      padding: 10px 14px;
+      border-radius: 0 8px 8px 0;
+    }
+    .app-nav { display: none; }
+    .search input {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      border-radius: 20px;
+      padding: 6px 16px;
+    }
+    .search input::placeholder { color: rgba(255, 255, 255, 0.5); }
+    .results-panel {
+      background: rgba(30, 30, 40, 0.95);
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .docsify-pagination-container { border-top: 1px solid rgba(255, 255, 255, 0.1); }
+    /* 回到 QQ 页的入口 */
+    .back-qq {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 20;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: rgba(49, 194, 124, 0.18);
+      border: 1px solid rgba(49, 194, 124, 0.45);
+      color: #7ee2a8;
+      text-decoration: none;
+      font-size: 13.5px;
+      backdrop-filter: blur(8px);
+    }
+    .back-qq:hover { background: rgba(49, 194, 124, 0.28); }
+    @media (max-width: 768px) {
+      .markdown-section { padding: 18px 16px; }
+      .back-qq { right: 14px; bottom: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <a class="back-qq" href="/qq/">← 回 QQ 音乐页</a>
+</body>
+<script>
+  window.$docsify = {
+    name: 'Sanwith的QQ音乐API',
+    homepage: 'home.md',
+    loadSidebar: true,
+    subMaxLevel: 2,
+    maxLevel: 3,
+    search: {
+      placeholder: '搜接口…',
+      noData: '没找到相关的接口',
+    },
+    copyCode: { buttonText: '复制', errorText: '复制失败', successText: '已复制' },
+  }
+</script>
+<script src="https://unpkg.com/docsify@4.11.3/lib/docsify.min.js"></script>
+<script src="https://unpkg.com/docsify@4.11.3/lib/plugins/search.min.js"></script>
+<script src="https://unpkg.com/docsify-copy-code@2.1.1/dist/docsify-copy-code.min.js"></script>
+</html>
