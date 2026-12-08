@@ -60,6 +60,10 @@
       padding: 8px 12px;
     }
     .markdown-section th { background: rgba(255, 255, 255, 0.06); color: #fff; }
+    /* 主题自带的斑马纹是浅色底，在深色下会变成白底浅字，这里覆盖掉 */
+    .markdown-section tbody tr { border-color: rgba(255, 255, 255, 0.12); }
+    .markdown-section tbody tr:nth-child(2n) { background: rgba(255, 255, 255, 0.055); }
+    .markdown-section tbody tr:nth-child(2n) code { background: rgba(255, 255, 255, 0.12); }
     .markdown-section blockquote {
       border-left: 4px solid rgba(255, 178, 122, 0.8);
       background: rgba(255, 178, 122, 0.08);
