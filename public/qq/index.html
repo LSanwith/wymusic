@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="/docs/logo.svg">
+    <title>Sanwith的QQ音乐API</title>
+    <link rel="stylesheet" href="/nav.css">
+    <style>
+        :root {
+            --fg: #ffffff;
+            --muted: rgba(255, 255, 255, 0.7);
+            --card-bg: rgba(255, 255, 255, 0.09);
+            --card-border: rgba(255, 255, 255, 0.15);
+            --btn-bg: rgba(255, 255, 255, 0.12);
+        }
+        * { box-sizing: border-box; }
+        html { scrollbar-width: none; -ms-overflow-style: none; }
+        html::-webkit-scrollbar { display: none; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            color: var(--fg);
+            background: #0a0a0c;
+            line-height: 1.6;
+            position: relative;
+        }
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(900px 500px at 15% 0%, rgba(49, 194, 124, 0.20), transparent 60%),
+                radial-gradient(800px 460px at 85% 10%, rgba(66, 133, 244, 0.18), transparent 62%),
+                #0a0a0c;
+        }
+        .container {
+            position: relative;
+            z-index: 1;
+            max-width: 860px;
+            margin: 0 auto;
+            padding: 32px 20px 64px;
+        }
+        .site-header h1 { font-size: 26px; margin: 0 0 6px; }
+        .site-header .sub { color: var(--muted); margin: 0 0 26px; }
+        .badge {
+            font-size: 12px;
+            padding: 2px 8px;
+            margin-left: 8px;
+            border-radius: 999px;
+            background: rgba(49, 194, 124, 0.18);
+            border: 1px solid rgba(49, 194, 124, 0.4);
+            color: #7ee2a8;
+            vertical-align: middle;
+        }
+        .block {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 20px 22px;
+            margin-bottom: 18px;
+        }
+        .block h2 { font-size: 17px; margin: 0 0 12px; }
+        .kvs { display: grid; grid-template-columns: 110px 1fr; gap: 8px 14px; color: var(--muted); }
+        .kvs > div:nth-child(odd) { color: var(--muted); }
+        .kvs > div:nth-child(even) { color: var(--fg); }
+        .selectable { user-select: text; }
+        .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        input[type="text"] {
+            flex: 1 1 240px;
+            min-width: 0;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--card-border);
+            background: rgba(0, 0, 0, 0.25);
+            color: var(--fg);
+            font-size: 14px;
+        }
+        input[type="text"]:focus { outline: none; border-color: rgba(255, 255, 255, 0.45); }
+        button {
+            padding: 10px 16px;
+            border-radius: 10px;
+            border: 1px solid var(--card-border);
+            background: var(--btn-bg);
+            color: var(--fg);
+            font-size: 14px;
+            cursor: pointer;
+        }
+        button:hover { background: rgba(255, 255, 255, 0.2); }
+        button:disabled { opacity: .5; cursor: default; }
+        .song {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            border-radius: 12px;
+            border: 1px solid transparent;
+            border-bottom-color: rgba(255, 255, 255, 0.08);
+        }
+        .song:hover { background: rgba(255, 255, 255, 0.06); }
+        .song .name { font-weight: 500; }
+        .song .meta { color: var(--muted); font-size: 12.5px; }
+        .song .acts { display: flex; gap: 8px; flex-shrink: 0; }
+        .song .acts button { padding: 6px 10px; font-size: 12.5px; }
+        .hint { color: var(--muted); font-size: 13px; }
+        .hint.err { color: #ff8a8a; }
+        .hint.ok { color: #7ee2a8; }
+        .links { list-style: none; margin: 0; padding: 0; }
+        .links li { margin: 6px 0; }
+        a { color: #8ec5ff; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        code {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 1px 6px;
+            border-radius: 6px;
+            font-size: 12.5px;
+        }
+        #player { width: 100%; margin-top: 14px; }
+        pre {
+            margin: 0;
+            padding: 14px;
+            border-radius: 12px;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--card-border);
+            overflow: auto;
+            font-size: 12.5px;
+            max-height: 320px;
+        }
+    </style>
+</head>
+<body>
+    <nav class="nav">
+        <div class="nav-list">
+            <a href="/">网易云音乐</a>
+            <a href="/qq/" class="active">QQ 音乐</a>
+            <a href="/ttml/">TTML 歌词</a>
+            <a href="/ttml/admin/">TTML 管理</a>
+        </div>
+        <span class="nav-brand">
+            <a href="https://github.com/neteasecloudmusicapienhanced/api-enhanced" target="_blank" rel="noopener">GitHub</a>
+            <span class="footer-sep">|</span>
+            <a href="https://qm.qq.com/q/eetuZkIV20" target="_blank" rel="noopener">添加管理员QQ</a>
+        </span>
+    </nav>
+
+    <main class="container">
+        <header class="site-header">
+            <h1>Sanwith的QQ音乐API<span class="badge">QQ</span></h1>
+            <p class="sub">和网易云那套分开，接口都在 <code>/qq/</code> 下面</p>
+        </header>
+
+        <section class="block">
+            <h2>状态</h2>
+            <div class="kvs">
+                <div>Base URL</div>
+                <div id="base-url" class="selectable">—</div>
+                <div>播放链接</div>
+                <div id="cookie-state" class="selectable">—</div>
+            </div>
+        </section>
+
+        <section class="block">
+            <h2>常用接口</h2>
+            <ul class="links">
+                <li><a href="/qq/search?keywords=晴天">搜索歌曲: <code>GET /qq/search</code></a></li>
+                <li><a href="/qq/song/detail?songmid=0039MnYb0qxYhV">歌曲详情: <code>GET /qq/song/detail</code></a></li>
+                <li><a href="/qq/lyric?songmid=0039MnYb0qxYhV">歌词: <code>GET /qq/lyric</code></a></li>
+                <li><a href="/qq/song/url?songmid=0039MnYb0qxYhV">播放链接: <code>GET /qq/song/url</code></a></li>
+                <li><a href="/qq/status">配置状态: <code>GET /qq/status</code></a></li>
+            </ul>
+        </section>
+
+        <section class="block">
+            <h2>搜一下</h2>
+            <div class="row">
+                <input type="text" id="kw" placeholder="歌名，例如 晴天" value="晴天">
+                <button type="button" id="go">搜索</button>
+            </div>
+            <div id="list" style="margin-top:12px"></div>
+            <audio id="player" controls hidden></audio>
+            <div class="hint" id="tip" style="margin-top:10px"></div>
+        </section>
+    </main>
+
+    <script>
+        (function () {
+            var $ = function (id) { return document.getElementById(id); };
+            $('base-url').textContent = location.origin;
+
+            fetch('/qq/status').then(function (r) { return r.json(); }).then(function (j) {
+                $('cookie-state').textContent = (j && j.note) || '未知';
+                $('cookie-state').style.color = j && j.hasCookie ? '#7ee2a8' : '#ffb27a';
+            }).catch(function () {
+                $('cookie-state').textContent = '查询失败';
+            });
+
+            function tip(text, kind) {
+                var t = $('tip');
+                t.className = 'hint' + (kind ? ' ' + kind : '');
+                t.textContent = text || '';
+            }
+
+            function render(songs) {
+                var box = $('list');
+                box.innerHTML = '';
+                if (!songs.length) {
+                    tip('没搜到，换个关键词试试。', 'err');
+                    return;
+                }
+                songs.forEach(function (s) {
+                    var row = document.createElement('div');
+                    row.className = 'song';
+
+                    var info = document.createElement('div');
+                    var name = document.createElement('div');
+                    name.className = 'name';
+                    name.textContent = s.name;
+                    var meta = document.createElement('div');
+                    meta.className = 'meta';
+                    meta.textContent = (s.singers.join(' / ') || '未知歌手') +
+                        (s.album ? ' · ' + s.album : '') +
+                        (s.duration ? ' · ' + Math.floor(s.duration / 60) + ':' +
+                            String(s.duration % 60).padStart(2, '0') : '') +
+                        (s.pay ? ' · VIP' : '');
+                    info.appendChild(name);
+                    info.appendChild(meta);
+
+                    var acts = document.createElement('div');
+                    acts.className = 'acts';
+
+                    var bPlay = document.createElement('button');
+                    bPlay.textContent = '播放';
+                    bPlay.addEventListener('click', function () { play(s, bPlay); });
+                    acts.appendChild(bPlay);
+
+                    var bLyric = document.createElement('button');
+                    bLyric.textContent = '歌词';
+                    bLyric.addEventListener('click', function () { lyric(s); });
+                    acts.appendChild(bLyric);
+
+                    row.appendChild(info);
+                    row.appendChild(acts);
+                    box.appendChild(row);
+                });
+                tip('点「播放」试听；没有配置 Cookie 时腾讯不给播放地址。');
+            }
+
+            function play(s, btn) {
+                btn.disabled = true;
+                tip('正在取播放地址…');
+                fetch('/qq/song/url?songmid=' + encodeURIComponent(s.songmid))
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        btn.disabled = false;
+                        if (j && j.code === 200 && j.url) {
+                            var a = $('player');
+                            a.hidden = false;
+                            a.src = j.url;
+                            a.play();
+                            tip('正在播放：' + s.name + '（' + (j.quality || '') + '）', 'ok');
+                        } else {
+                            tip((j && j.msg) || '取播放地址失败', 'err');
+                        }
+                    })
+                    .catch(function (e) {
+                        btn.disabled = false;
+                        tip('请求失败：' + e.message, 'err');
+                    });
+            }
+
+            function lyric(s) {
+                fetch('/qq/lyric?songmid=' + encodeURIComponent(s.songmid))
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        if (!j || j.code !== 200) {
+                            tip((j && j.msg) || '取歌词失败', 'err');
+                            return;
+                        }
+                        var pre = document.createElement('pre');
+                        pre.textContent = j.lyric || '（这首歌没有歌词）';
+                        $('list').innerHTML = '';
+                        $('list').appendChild(pre);
+                        tip('歌词：' + s.name, 'ok');
+                    });
+            }
+
+            function run() {
+                var kw = $('kw').value.trim();
+                if (!kw) { tip('先输入歌名', 'err'); return; }
+                $('go').disabled = true;
+                tip('搜索中…');
+                fetch('/qq/search?keywords=' + encodeURIComponent(kw) + '&limit=20')
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        $('go').disabled = false;
+                        if (!j || j.code !== 200) {
+                            tip((j && j.msg) || '搜索失败', 'err');
+                            return;
+                        }
+                        render(j.songs || []);
+                    })
+                    .catch(function (e) {
+                        $('go').disabled = false;
+                        tip('请求失败：' + e.message, 'err');
+                    });
+            }
+
+            $('go').addEventListener('click', run);
+            $('kw').addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') run();
+            });
+            run();
+        })();
+    </script>
+</body>
+</html>
