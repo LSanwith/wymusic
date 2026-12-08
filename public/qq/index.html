@@ -180,6 +180,10 @@
                 <input type="text" id="kw" placeholder="歌名，例如 晴天" value="晴天">
                 <button type="button" id="go">搜索</button>
             </div>
+            <div class="row" style="margin-top:12px">
+                <input type="text" id="api-key" placeholder="播放口令（服务端设了 QQ_API_KEY 才需要）" style="flex:1 1 260px">
+                <span class="hint" style="margin:0">只存在本机浏览器</span>
+            </div>
             <div id="list" style="margin-top:12px"></div>
             <audio id="player" controls hidden></audio>
             <div class="hint" id="tip" style="margin-top:10px"></div>
@@ -252,7 +256,9 @@
             function play(s, btn) {
                 btn.disabled = true;
                 tip('正在取播放地址…');
-                fetch('/qq/song/url?songmid=' + encodeURIComponent(s.songmid))
+                var k = $('api-key').value.trim();
+            fetch('/qq/song/url?songmid=' + encodeURIComponent(s.songmid) +
+                  (k ? '&key=' + encodeURIComponent(k) : ''))
                     .then(function (r) { return r.json(); })
                     .then(function (j) {
                         btn.disabled = false;
@@ -308,6 +314,14 @@
                         tip('请求失败：' + e.message, 'err');
                     });
             }
+
+            // 口令存在本机，刷新不用重填
+            try {
+                $('api-key').value = localStorage.getItem('qq_api_key') || '';
+            } catch (e) { /* 隐私模式忽略 */ }
+            $('api-key').addEventListener('change', function () {
+                try { localStorage.setItem('qq_api_key', this.value.trim()); } catch (e) {}
+            });
 
             $('go').addEventListener('click', run);
             $('kw').addEventListener('keydown', function (e) {

@@ -7,6 +7,19 @@
 const qq = require('../plugins/qqMusic.js')
 
 module.exports = async (query) => {
+  // 播放链接等于「用我的账号额度换地址」，配置了 QQ_API_KEY 就必须带口令，
+  // 否则 API 一公开，谁都能刷。
+  const key = String(process.env.QQ_API_KEY || '').trim()
+  if (key && String(query.key || '') !== key) {
+    return {
+      status: 401,
+      body: {
+        code: 401,
+        msg: '这个接口需要口令：/qq/song/url?songmid=…&key=…',
+      },
+    }
+  }
+
   const songmid = String(query.songmid || query.mid || '').trim()
   if (!songmid) {
     return { status: 400, body: { code: 400, msg: 'songmid 必填' } }
