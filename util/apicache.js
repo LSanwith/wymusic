@@ -217,14 +217,9 @@ function ApiCache() {
       // add cache control headers
       if (!globalOptions.headers['cache-control']) {
         if (shouldCacheResponse(req, res, toggle)) {
-          // 本项目改动：只有白名单里的公开只读接口会走到这里，
-          // 所以直接给「浏览器不缓存、CDN 缓存 60s+SWR」，让 Vercel 边缘接住重复请求，
-          // 不再每次都打回函数（省掉冷启动和上游往返）。
           res.setHeader(
             'cache-control',
-            'public, max-age=0, s-maxage=' +
-              Math.max(1, Math.round(duration / 1000)) +
-              ', stale-while-revalidate=300',
+            'max-age=' + (duration / 1000).toFixed(0),
           )
         } else {
           res.setHeader('cache-control', 'no-cache, no-store, must-revalidate')

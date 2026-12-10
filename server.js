@@ -282,15 +282,18 @@ async function constructServer(moduleDefs) {
   // 这里只做「函数实例内」缓存（2 分钟），响应头保持默认，不让 CDN 参与，
   // 避免带 cookie 的个性化数据被缓存后串给别的请求。
   // 我们自己的 /qq/、/ttml/ 要 CDN 缓存，是在各自 module 里单独给 headers。
+  // 只缓存白名单里的公开只读接口，并用 app.use(路径, ...) 挂载：
+  // 不在白名单的请求根本不进 apicache，也就不会被它塞 no-store 头。
+  // 缓存头用 s-maxage，Vercel 边缘会接住重复请求，不用回源。
+  apicache.options({
+    headers: {
+      'cache-control':
+        'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+    },
+  })
   app.use(
-    cache(
-      '2 minutes',
-      (req, res) =>
-        req.method === 'GET' &&
-        res.statusCode === 200 &&
-        !(req.query && req.query.cookie) &&
-        NCM_CACHE_ROUTES.some((p) => req.path.startsWith(p)),
-    ),
+    NCM_CACHE_ROUTES,
+    cache('2 minutes', () => true),
   )
 
   /**
