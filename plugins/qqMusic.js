@@ -265,7 +265,7 @@ async function probeInfo(url) {
 const PROBE_PREFIXES = [
   ['RS02', '.flac', '臻品母带'],
   ['RS01', '.flac', 'Hi-Res 24bit'],
-  ['AI00', '.flac', 'AI 音质'],
+  ['AI00', '.flac', '母带 24bit/192kHz'],
   ['Q000', '.flac', 'Q000'],
   ['F000', '.flac', '无损 flac'],
   ['A000', '.ape', 'APE'],
@@ -342,7 +342,7 @@ async function probeQualities(songmid) {
 const QUALITY_ORDER = ['ai00', 'master', 'hires', 'flac', 'ape', '320', '128']
 const QUALITY_INFO = {
   // AI00 是账号实测能拿到最大体积的那档（269 秒的歌 178MB），先试它
-  ai00: { prefix: 'AI00', ext: '.flac', label: 'AI00 高解析' },
+  ai00: { prefix: 'AI00', ext: '.flac', label: '母带 24bit/192kHz' },
   master: { prefix: 'RS02', ext: '.flac', label: '臻品母带' },
   hires: { prefix: 'RS01', ext: '.flac', label: 'Hi-Res 24bit' },
   flac: { prefix: 'F000', ext: '.flac', label: '无损 flac' },
