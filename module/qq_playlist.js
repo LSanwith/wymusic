@@ -1,0 +1,23 @@
+// QQ 音乐 · 歌单（信息 + 曲目）
+//
+//   GET /qq/playlist?id=7011264340
+const qq = require('../plugins/qqMusic.js')
+
+module.exports = async (query) => {
+  const id = String(query.id || query.disstid || '').trim()
+  if (!id) {
+    return { status: 400, body: { code: 400, msg: 'id 必填（歌单 id）' } }
+  }
+  try {
+    const playlist = await qq.playlist(id)
+    if (!playlist) {
+      return { status: 404, body: { code: 404, msg: '没有这个歌单：' + id } }
+    }
+    return { status: 200, body: { code: 200, playlist } }
+  } catch (e) {
+    return {
+      status: 502,
+      body: { code: 502, msg: 'QQ 歌单失败：' + (e.message || e) },
+    }
+  }
+}

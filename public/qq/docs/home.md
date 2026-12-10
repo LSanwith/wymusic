@@ -48,6 +48,11 @@
 | [`/qq/song/detail`](#/song) | 歌曲详情 |
 | [`/qq/lyric`](#/lyric) | 歌词 |
 | [`/qq/song/url`](#/url) | 播放链接（可指定音质） |
+| [`/qq/album`](#/album) | 专辑信息 + 曲目 |
+| [`/qq/singer`](#/singer) | 歌手信息 + 热门歌 |
+| [`/qq/playlist`](#/playlist) | 歌单 + 曲目 |
+| [`/qq/toplists`](#/toplists) | 榜单列表（30 个） |
+| [`/qq/toplist`](#/toplist) | 榜单内容 |
 | [`/qq/status`](#/status) | 服务端是否配置了 Cookie |
 
 ## 说明

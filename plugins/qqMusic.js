@@ -318,4 +318,262 @@ async function songUrl(songmid, quality) {
   }
 }
 
-module.exports = { search, detail, lyric, songUrl, hasCookie: () => !!cookie() }
+/** 通用 musicu 调用（自定义 module/method/param） */
+async function musicuRaw(module, method, param) {
+  const body = {
+    comm: { uin: 0, format: 'json', ct: 24, cv: 0 },
+    req_1: { module, method, param },
+  }
+  const res = await axios.post('https://u.y.qq.com/cgi-bin/musicu.fcg', body, {
+    headers: { ...headers(), 'Content-Type': 'application/json' },
+    timeout: 15000,
+  })
+  const r = res.data && res.data.req_1
+  if (!r) throw new Error('上游没有返回 req_1')
+  if (r.code && r.code !== 0) throw new Error('上游返回 code=' + r.code)
+  return r.data || {}
+}
+
+function shapeTrack(t) {
+  return {
+    songmid: t.mid || t.songmid,
+    name: t.name || t.title,
+    singers: (t.singer || []).map((x) => x.name).filter(Boolean),
+    album: (t.album && t.album.name) || '',
+    albumMid: (t.album && t.album.mid) || '',
+    duration: t.interval || 0,
+    pay: !!(t.pay && (t.pay.pay_play || t.pay.payplay)),
+  }
+}
+
+/** 专辑详情（信息 + 曲目，两个 musicu 模块） */
+async function album(albumMid) {
+  const key = `al:${albumMid}`
+  const hit = cacheGet(key)
+  if (hit) return hit
+
+  const [info, list] = await Promise.all([
+    musicuRaw('music.musichallAlbum.AlbumInfoServer', 'GetAlbumDetail', {
+      albumMid,
+    }),
+    musicuRaw('music.musichallAlbum.AlbumSongList', 'GetAlbumSongList', {
+      albumMid,
+      begin: 0,
+      num: 50,
+      order: 1,
+    }).catch(() => ({})),
+  ])
+
+  const basic = info.basicInfo || {}
+  const singerWrap = info.singer || {}
+  const out = {
+    albumMid: basic.albumMid || albumMid,
+    name: basic.albumName || '',
+    transName: basic.tranName || '',
+    singers: (singerWrap.singerList || []).map((x) => x.name).filter(Boolean),
+    cover:
+      basic.pic ||
+      'https://y.gtimg.cn/music/photo_new/T002R300x300M000' +
+        (basic.albumMid || albumMid) +
+        '.jpg',
+    publishDate: basic.publishDate || '',
+    desc: basic.desc || '',
+    company: info.company || '',
+    genre: basic.genre || '',
+    total: Number(basic.recordNum || list.totalNum || 0),
+    songs: (list.songList || []).map((it) => shapeTrack(it.songInfo || it)),
+  }
+  cacheSet(key, out)
+  return out
+}
+
+/** 歌手信息（热门歌用搜索兜底） */
+async function singerInfo(singerMid) {
+  const key = `sg:${singerMid}`
+  const hit = cacheGet(key)
+  if (hit) return hit
+  const data = await musicuRaw(
+    'music.musichallSinger.SingerInfoInter',
+    'GetSingerDetail',
+    { singer_mids: [singerMid] },
+  )
+  const one = (data.singer_list || [])[0] || {}
+  const basic = one.basic_info || {}
+  const out = {
+    singerMid: basic.singer_mid || singerMid,
+    name: basic.name || '',
+    cover: basic.pic || '',
+    area: (one.ex_info && one.ex_info.country) || '',
+    birthday: (one.ex_info && one.ex_info.birthday) || '',
+    desc: basic.desc || '',
+    songCount: basic.song_count || 0,
+    albumCount: basic.album_count || 0,
+    songs: [],
+  }
+  // 歌手热门歌：GetSingerSongList 已经不能用了，用「歌手名 + 搜索」兜底
+  if (out.name) {
+    try {
+      const s = await search(out.name, { limit: 20 })
+      out.songs = s.songs
+    } catch {
+      /* 兜底失败就不给歌单 */
+    }
+  }
+  cacheSet(key, out)
+  return out
+}
+
+/** 歌单详情（cdlist 老接口） */
+async function playlist(disstid) {
+  const key = `pl:${disstid}`
+  const hit = cacheGet(key)
+  if (hit) return hit
+  const res = await axios.get(
+    'https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg',
+    {
+      params: { type: 1, utf8: 1, disstid, loginUin: 0, format: 'json' },
+      headers: headers('https://y.qq.com/n/ryqq/playlist'),
+      timeout: 15000,
+      transformResponse: [(d) => d],
+    },
+  )
+  let data = res.data
+  if (typeof data === 'string') {
+    try {
+      data = JSON.parse(data)
+    } catch {
+      throw new Error('上游返回的不是 JSON')
+    }
+  }
+  const cd = (data && data.cdlist && data.cdlist[0]) || null
+  if (!cd) return null
+  const out = {
+    id: String(cd.disstid || disstid),
+    name: cd.dissname || '',
+    cover: cd.logo || '',
+    desc: cd.desc || '',
+    author: (cd.creator && cd.creator.name) || '',
+    playCount: cd.visitnum || 0,
+    songCount: cd.songnum || (cd.songlist || []).length,
+    songs: (cd.songlist || []).map((it) => shapeTrack(it.songInfo || it)),
+  }
+  cacheSet(key, out)
+  return out
+}
+
+/** 榜单列表 */
+async function toplists() {
+  const key = 'tl:all'
+  const hit = cacheGet(key)
+  if (hit) return hit
+  const data = await musicuRaw('musicToplist.ToplistInfoServer', 'GetAll', {
+    offset: 0,
+    num: 30,
+  })
+  const groups = data.group || []
+  const out = []
+  for (const g of groups) {
+    for (const t of g.toplist || []) {
+      out.push({
+        id: t.topId,
+        name: t.title,
+        cover: t.frontPicUrl || t.headPicUrl || '',
+        info: t.intro || '',
+        updateTime: t.updateTime || '',
+      })
+    }
+  }
+  cacheSet(key, out)
+  return out
+}
+
+/** 榜单内容 */
+async function toplist(topId, options) {
+  const opts = options || {}
+  const page = Math.max(Number(opts.page) || 1, 1)
+  const limit = Math.min(Math.max(Number(opts.limit) || 30, 1), 100)
+  const key = `tl:${topId}:${page}:${limit}`
+  const hit = cacheGet(key)
+  if (hit) return hit
+
+  const today = new Date()
+  const dateStr =
+    today.getFullYear() +
+    '-' +
+    String(today.getMonth() + 1).padStart(2, '0') +
+    '-' +
+    String(today.getDate()).padStart(2, '0')
+
+  const attempt = async (period) => {
+    const body = {
+      comm: { uin: 0, format: 'json', ct: 24, cv: 0 },
+      detail: {
+        module: 'musicToplist.ToplistInfoServer',
+        method: 'GetDetail',
+        param: {
+          topId: Number(topId),
+          offset: (page - 1) * limit,
+          num: limit,
+          period,
+        },
+      },
+    }
+    const res = await axios.post(
+      'https://u.y.qq.com/cgi-bin/musicu.fcg',
+      body,
+      {
+        headers: { ...headers(), 'Content-Type': 'application/json' },
+        timeout: 15000,
+      },
+    )
+    const r = res.data && res.data.detail
+    if (!r || (r.code && r.code !== 0)) {
+      throw new Error('上游返回 code=' + (r && r.code))
+    }
+    return r.data || {}
+  }
+
+  let data = await attempt(dateStr)
+  const realPeriod = (data.data && data.data.period) || ''
+  if (realPeriod && realPeriod !== dateStr) data = await attempt(realPeriod)
+
+  const info = (data.data && data.data.data) || {}
+  const songs = (data.songInfoList || []).map((it) =>
+    shapeTrack(it.songInfo || it),
+  )
+  let name = info.title || ''
+  if (!name) {
+    // 有些榜单（比如 4 流行指数）详情里没有标题，从榜单列表补
+    try {
+      const all = await toplists()
+      const hit = all.find((t) => String(t.id) === String(topId))
+      if (hit) name = hit.name
+    } catch {
+      /* 补不上就算了 */
+    }
+  }
+
+  const out = {
+    id: String(topId),
+    name,
+    info: info.intro || '',
+    period: realPeriod || dateStr,
+    total: Number(info.totalNum || songs.length),
+    songs,
+  }
+  cacheSet(key, out)
+  return out
+}
+
+module.exports = {
+  search,
+  detail,
+  lyric,
+  songUrl,
+  album,
+  singerInfo,
+  playlist,
+  toplists,
+  toplist,
+  hasCookie: () => !!cookie(),
+}
