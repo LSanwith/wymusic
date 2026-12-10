@@ -29,11 +29,12 @@ module.exports = async (query) => {
   if (!songmid) {
     return { status: 400, body: { code: 400, msg: 'songmid 必填' } }
   }
-  const quality = String(query.quality || '128').toLowerCase()
-  if (!['128', '320', 'flac'].includes(quality)) {
+  const quality = String(query.quality || 'best').toLowerCase()
+  const allow = ['best', 'master', 'hires', 'flac', 'ape', '320', '128']
+  if (!allow.includes(quality)) {
     return {
       status: 400,
-      body: { code: 400, msg: 'quality 只支持 128 / 320 / flac' },
+      body: { code: 400, msg: 'quality 只支持 ' + allow.join(' / ') },
     }
   }
   try {

@@ -237,15 +237,35 @@ async function lyric(songmid) {
   return out
 }
 
+/** 探一下地址是不是真能下（腾讯会给不合格的音质返 purl，但文件 404） */
+async function probeUrl(url) {
+  try {
+    const res = await axios.get(url, {
+      headers: { Range: 'bytes=0-1', 'User-Agent': UA },
+      timeout: 8000,
+      validateStatus: null,
+      responseType: 'arraybuffer',
+    })
+    return res.status === 200 || res.status === 206
+  } catch {
+    return false
+  }
+}
+
 /**
  * 播放链接。
  * 返回 { url, quality } 或 { url: null, reason }。
  */
-const QUALITY_ORDER = ['flac', '320', '128']
+// 音质从高到低。前缀是 QQ 的文件名前缀，账号没权限时会拿不到 purl，
+// 所以 quality=best 就是按这个顺序一路试到底，返回能拿到的最高那档。
+const QUALITY_ORDER = ['master', 'hires', 'flac', 'ape', '320', '128']
 const QUALITY_INFO = {
-  128: { prefix: 'C400', ext: '.m4a', label: '128k' },
+  master: { prefix: 'RS02', ext: '.flac', label: '臻品母带' },
+  hires: { prefix: 'RS01', ext: '.flac', label: 'Hi-Res 24bit' },
+  flac: { prefix: 'F000', ext: '.flac', label: '无损 flac' },
+  ape: { prefix: 'A000', ext: '.ape', label: 'APE 无损' },
   320: { prefix: 'M500', ext: '.mp3', label: '320k' },
-  flac: { prefix: 'F000', ext: '.flac', label: '无损' },
+  128: { prefix: 'C400', ext: '.m4a', label: '128k' },
 }
 
 /**
@@ -254,7 +274,12 @@ const QUALITY_INFO = {
  * 返回里带上实际拿到的音质和是否降级过。
  */
 async function songUrl(songmid, quality) {
-  const want = QUALITY_INFO[quality] ? quality : '128'
+  const want =
+    quality === 'best'
+      ? QUALITY_ORDER[0]
+      : QUALITY_INFO[quality]
+        ? quality
+        : '128'
   const key = `u:${songmid}:${want}`
   const hit = cacheGet(key)
   if (hit) return hit
@@ -268,9 +293,11 @@ async function songUrl(songmid, quality) {
   }
   const fileMid = mediaMid || songmid
 
-  // 从想要的音质开始，按 flac → 320 → 128 往下试
+  // 从想要的音质开始一路往下试（best 就从最高档开始）
   const from = QUALITY_ORDER.indexOf(want)
-  const candidates = QUALITY_ORDER.slice(from === -1 ? 2 : from)
+  const candidates = QUALITY_ORDER.slice(
+    from === -1 ? QUALITY_ORDER.length - 1 : from,
+  )
 
   const tried = []
   for (const q of candidates) {
@@ -291,13 +318,22 @@ async function songUrl(songmid, quality) {
       continue
     }
     const item = (data && data.midurlinfo && data.midurlinfo[0]) || {}
+    const sip0 = (data && data.sip && data.sip[0]) || ''
     if (item.purl) {
-      const sip = (data.sip && data.sip[0]) || ''
+      // 高音质（尤其母带/Hi-Res）没权限时也返回 purl，但文件是 404，
+      // 这里先探一下，探不通就继续往下退。
+      const ok = await probeUrl(sip0 + item.purl)
+      if (!ok) {
+        tried.push(q + ': 地址 404（账号没这档音质）')
+        continue
+      }
+      const sip = sip0
       const out = {
         url: sip + item.purl,
         quality: q,
         qualityLabel: info.label,
         fallback: q !== want,
+        tried: tried.concat(q),
         size: item.filesize || null,
       }
       cacheSet(key, out)

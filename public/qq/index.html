@@ -190,9 +190,13 @@
             <div class="row" style="margin-top:12px">
                 <input type="password" id="api-key" placeholder="播放口令（服务端设了 QQ_API_KEY 才需要）" style="flex:1 1 220px" autocomplete="off">
                 <select id="quality" style="padding:10px 12px;border-radius:10px;border:1px solid var(--card-border);background:rgba(0,0,0,.25);color:var(--fg)">
-                    <option value="flac">无损（flac）</option>
+                    <option value="best" selected>最高可用音质</option>
+                    <option value="master">臻品母带</option>
+                    <option value="hires">Hi-Res 24bit</option>
+                    <option value="flac">无损 flac</option>
+                    <option value="ape">APE</option>
                     <option value="320">320k</option>
-                    <option value="128" selected>128k</option>
+                    <option value="128">128k</option>
                 </select>
                 <span class="hint" style="margin:0">口令只存本机 Cookie，不进地址栏</span>
             </div>
