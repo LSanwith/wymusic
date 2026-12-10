@@ -266,7 +266,11 @@ const PROBE_PREFIXES = [
   ['C400', '.m4a', '128k'],
 ]
 
-/** 把某个 songmid 的所有候选音质都试一遍，返回哪些真能下 */
+/**
+ * 把某个 songmid 的所有候选音质都试一遍，返回哪些真能下。
+ * 注意：filename 数组只能和 songmid 数组一一对应，多个文件名配一个 songmid 会让
+ * 腾讯直接返回 101404，所以这里一个前缀发一次请求。
+ */
 async function probeQualities(songmid) {
   let mediaMid = ''
   try {
@@ -276,28 +280,37 @@ async function probeQualities(songmid) {
     /* 用 songmid 兜底 */
   }
   const fileMid = mediaMid || songmid
-  const data = await musicu('vkey.GetVkeyServer', 'CgiGetVkey', {
-    guid: '10000',
-    songmid: [songmid],
-    songtype: [0],
-    uin: '0',
-    loginflag: 1,
-    platform: '20',
-    filename: PROBE_PREFIXES.map((p) => p[0] + fileMid + p[1]),
-  })
-  const sip = (data && data.sip && data.sip[0]) || ''
-  const infos = (data && data.midurlinfo) || []
   const out = []
-  for (let i = 0; i < PROBE_PREFIXES.length; i += 1) {
-    const [prefix, , label] = PROBE_PREFIXES[i]
-    const info = infos[i] || {}
-    let playable = false
-    if (info.purl) playable = await probeUrl(sip + info.purl)
+  for (const [prefix, ext, label] of PROBE_PREFIXES) {
+    let item = {}
+    let sip = ''
+    try {
+      const data = await musicu('vkey.GetVkeyServer', 'CgiGetVkey', {
+        guid: '10000',
+        songmid: [songmid],
+        songtype: [0],
+        uin: '0',
+        loginflag: 1,
+        platform: '20',
+        filename: [prefix + fileMid + ext],
+      })
+      item = (data && data.midurlinfo && data.midurlinfo[0]) || {}
+      sip = (data && data.sip && data.sip[0]) || ''
+    } catch (e) {
+      out.push({
+        prefix,
+        label,
+        error: e.message || String(e),
+        playable: false,
+      })
+      continue
+    }
+    const playable = item.purl ? await probeUrl(sip + item.purl) : false
     out.push({
       prefix,
       label,
-      result: info.result,
-      hasPurl: !!info.purl,
+      result: item.result,
+      hasPurl: !!item.purl,
       playable,
     })
   }
