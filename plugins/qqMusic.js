@@ -239,6 +239,12 @@ async function lyric(songmid) {
 
 /** 探一下地址是不是真能下（腾讯会给不合格的音质返 purl，但文件 404） */
 async function probeUrl(url) {
+  const info = await probeInfo(url)
+  return info.ok
+}
+
+/** 探地址顺便拿文件大小（Content-Range 里的总长度） */
+async function probeInfo(url) {
   try {
     const res = await axios.get(url, {
       headers: { Range: 'bytes=0-1', 'User-Agent': UA },
@@ -246,9 +252,12 @@ async function probeUrl(url) {
       validateStatus: null,
       responseType: 'arraybuffer',
     })
-    return res.status === 200 || res.status === 206
+    const ok = res.status === 200 || res.status === 206
+    const cr = String(res.headers['content-range'] || '')
+    const total = Number(cr.split('/')[1] || res.headers['content-length'] || 0)
+    return { ok, size: total || null }
   } catch {
-    return false
+    return { ok: false, size: null }
   }
 }
 
@@ -305,13 +314,20 @@ async function probeQualities(songmid) {
       })
       continue
     }
-    const playable = item.purl ? await probeUrl(sip + item.purl) : false
+    let playable = false
+    let size = null
+    if (item.purl) {
+      const info = await probeInfo(sip + item.purl)
+      playable = info.ok
+      size = info.size
+    }
     out.push({
       prefix,
       label,
       result: item.result,
       hasPurl: !!item.purl,
       playable,
+      size,
     })
   }
   return { songmid, mediaMid: fileMid, items: out }
