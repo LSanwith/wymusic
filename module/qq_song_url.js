@@ -30,13 +30,26 @@ module.exports = async (query) => {
     return { status: 400, body: { code: 400, msg: 'songmid 必填' } }
   }
   const quality = String(query.quality || 'best').toLowerCase()
-  const allow = ['best', 'master', 'hires', 'flac', 'ape', '320', '128']
+  const allow = ['best', 'master', 'hires', 'flac', 'ape', '320', '128', 'all']
   if (!allow.includes(quality)) {
     return {
       status: 400,
       body: { code: 400, msg: 'quality 只支持 ' + allow.join(' / ') },
     }
   }
+  // quality=all：把这个 songmid 的所有候选音质全试一遍，看账号到底能到哪档
+  if (quality === 'all') {
+    try {
+      const probe = await qq.probeQualities(songmid)
+      return { status: 200, body: { code: 200, ...probe } }
+    } catch (e) {
+      return {
+        status: 502,
+        body: { code: 502, msg: '探测失败：' + (e.message || e) },
+      }
+    }
+  }
+
   try {
     const r = await qq.songUrl(songmid, quality)
     if (!r.url) {

@@ -252,6 +252,58 @@ async function probeUrl(url) {
   }
 }
 
+// 试探用：常见/传闻的 QQ 文件前缀，一次请求全试一遍
+const PROBE_PREFIXES = [
+  ['RS02', '.flac', '臻品母带'],
+  ['RS01', '.flac', 'Hi-Res 24bit'],
+  ['AI00', '.flac', 'AI 音质'],
+  ['Q000', '.flac', 'Q000'],
+  ['F000', '.flac', '无损 flac'],
+  ['A000', '.ape', 'APE'],
+  ['M800', '.mp3', 'M800'],
+  ['M500', '.mp3', '320k'],
+  ['O600', '.ogg', 'O600'],
+  ['C400', '.m4a', '128k'],
+]
+
+/** 把某个 songmid 的所有候选音质都试一遍，返回哪些真能下 */
+async function probeQualities(songmid) {
+  let mediaMid = ''
+  try {
+    const d = await detail(songmid)
+    mediaMid = (d && d.mediaMid) || ''
+  } catch {
+    /* 用 songmid 兜底 */
+  }
+  const fileMid = mediaMid || songmid
+  const data = await musicu('vkey.GetVkeyServer', 'CgiGetVkey', {
+    guid: '10000',
+    songmid: [songmid],
+    songtype: [0],
+    uin: '0',
+    loginflag: 1,
+    platform: '20',
+    filename: PROBE_PREFIXES.map((p) => p[0] + fileMid + p[1]),
+  })
+  const sip = (data && data.sip && data.sip[0]) || ''
+  const infos = (data && data.midurlinfo) || []
+  const out = []
+  for (let i = 0; i < PROBE_PREFIXES.length; i += 1) {
+    const [prefix, , label] = PROBE_PREFIXES[i]
+    const info = infos[i] || {}
+    let playable = false
+    if (info.purl) playable = await probeUrl(sip + info.purl)
+    out.push({
+      prefix,
+      label,
+      result: info.result,
+      hasPurl: !!info.purl,
+      playable,
+    })
+  }
+  return { songmid, mediaMid: fileMid, items: out }
+}
+
 /**
  * 播放链接。
  * 返回 { url, quality } 或 { url: null, reason }。
@@ -611,5 +663,6 @@ module.exports = {
   playlist,
   toplists,
   toplist,
+  probeQualities,
   hasCookie: () => !!cookie(),
 }
