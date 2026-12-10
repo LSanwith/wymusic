@@ -339,8 +339,10 @@ async function probeQualities(songmid) {
  */
 // 音质从高到低。前缀是 QQ 的文件名前缀，账号没权限时会拿不到 purl，
 // 所以 quality=best 就是按这个顺序一路试到底，返回能拿到的最高那档。
-const QUALITY_ORDER = ['master', 'hires', 'flac', 'ape', '320', '128']
+const QUALITY_ORDER = ['ai00', 'master', 'hires', 'flac', 'ape', '320', '128']
 const QUALITY_INFO = {
+  // AI00 是账号实测能拿到最大体积的那档（269 秒的歌 178MB），先试它
+  ai00: { prefix: 'AI00', ext: '.flac', label: 'AI00 高解析' },
   master: { prefix: 'RS02', ext: '.flac', label: '臻品母带' },
   hires: { prefix: 'RS01', ext: '.flac', label: 'Hi-Res 24bit' },
   flac: { prefix: 'F000', ext: '.flac', label: '无损 flac' },

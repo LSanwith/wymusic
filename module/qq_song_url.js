@@ -30,7 +30,17 @@ module.exports = async (query) => {
     return { status: 400, body: { code: 400, msg: 'songmid 必填' } }
   }
   const quality = String(query.quality || 'best').toLowerCase()
-  const allow = ['best', 'master', 'hires', 'flac', 'ape', '320', '128', 'all']
+  const allow = [
+    'best',
+    'ai00',
+    'master',
+    'hires',
+    'flac',
+    'ape',
+    '320',
+    '128',
+    'all',
+  ]
   if (!allow.includes(quality)) {
     return {
       status: 400,
