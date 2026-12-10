@@ -5,6 +5,11 @@
 // 上游用 QQ 手机端搜索接口，匿名可用；播放链接另见 /qq/song/url。
 const qq = require('../plugins/qqMusic.js')
 
+// 这些接口是公开只读数据，允许 Vercel CDN 缓存，重复访问不再回源
+const EDGE_HEADERS = {
+  'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+}
+
 module.exports = async (query) => {
   const keywords = String(query.keywords || '').trim()
   if (!keywords) {
@@ -17,6 +22,7 @@ module.exports = async (query) => {
     const data = await qq.search(keywords, { page, limit })
     return {
       status: 200,
+      headers: EDGE_HEADERS,
       body: {
         code: 200,
         keywords,

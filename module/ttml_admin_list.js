@@ -4,6 +4,11 @@
 // 只读，不含歌词正文（正文在 /search?ttml=<歌曲id>，本来就是公开可读的）。
 // 删除（/ttml/destroy）才需要管理密码，和这里分开。
 const store = require('../plugins/ttmlStore.js')
+
+// 这些接口是公开只读数据，允许 Vercel CDN 缓存，重复访问不再回源
+const EDGE_HEADERS = {
+  'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+}
 const createOption = require('../util/option.js')
 
 /** 批量把歌曲 id 换成歌名；失败就返回空表，不影响列表本身 */
@@ -76,6 +81,7 @@ module.exports = async (query, request) => {
 
   return {
     status: 200,
+    headers: EDGE_HEADERS,
     body: {
       code: 200,
       // 歌曲 id -> 歌名（页面在 id 旁边显示）

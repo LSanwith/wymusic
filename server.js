@@ -187,8 +187,8 @@ function createConsoleSpinner(message = '启动中') {
  * @param {ModuleDefinition[]} [moduleDefs] Customized module definitions [advanced]
  * @returns {Promise<import("express").Express>} The server instance.
  */
-// 可以交给边缘缓存的只读接口（都是公开数据，不含用户态）
-const EDGE_CACHE_ROUTES = [
+// 网易云那套：函数实例内缓存即可（保持原行为，不给 CDN）
+const NCM_CACHE_ROUTES = [
   '/search',
   '/song/detail',
   '/lyric',
@@ -197,7 +197,6 @@ const EDGE_CACHE_ROUTES = [
   '/playlist/detail',
   '/toplist',
   '/inner/version',
-  '/qq/',
 ]
 
 async function constructServer(moduleDefs) {
@@ -279,24 +278,18 @@ async function constructServer(moduleDefs) {
    */
   // 只缓存 GET：POST（提交审核、上传、删除…）按 URL 缓存会把上一次的响应
   // 直接回给下一次请求 —— 表现就是「换了内容重新提交，结果还是旧的」。
-  // 只缓存「公开只读 + 没带 cookie」的 GET：这类响应可以交给 Vercel 边缘缓存，
-  // 重复访问直接由 CDN 返回，不再回源到函数（冷启动也跟着少了）。
-  // 带 cookie 的请求一律不缓存，避免把用户态数据缓存起来发给别人。
-  apicache.options({
-    headers: {
-      'cache-control':
-        'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
-    },
-  })
+  //
+  // 这里只做「函数实例内」缓存（2 分钟），响应头保持默认，不让 CDN 参与，
+  // 避免带 cookie 的个性化数据被缓存后串给别的请求。
+  // 我们自己的 /qq/、/ttml/ 要 CDN 缓存，是在各自 module 里单独给 headers。
   app.use(
     cache(
       '2 minutes',
       (req, res) =>
         req.method === 'GET' &&
         res.statusCode === 200 &&
-        !req.headers.cookie &&
         !(req.query && req.query.cookie) &&
-        EDGE_CACHE_ROUTES.some((p) => req.path.startsWith(p)),
+        NCM_CACHE_ROUTES.some((p) => req.path.startsWith(p)),
     ),
   )
 
