@@ -425,6 +425,18 @@ async function constructServer(moduleDefs) {
 
         // 模块可以自带响应头（比如 /ttml/file 要输出 application/ttml+xml）
         if (moduleResponse.headers) res.set(moduleResponse.headers)
+        // 白名单接口要做 CDN 缓存，必须去掉 Set-Cookie：
+        // 网易云 API 会给匿名请求种一个 NMTID 追踪 cookie，Vercel 见到 Set-Cookie 就拒绝缓存。
+        if (
+          req.method === 'GET' &&
+          NCM_CACHE_ROUTES.some((p) => req.path.startsWith(p))
+        ) {
+          res.removeHeader('Set-Cookie')
+          res.setHeader(
+            'Cache-Control',
+            'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+          )
+        }
         res.status(moduleResponse.status).send(moduleResponse.body)
       } catch (/** @type {*} */ moduleResponse) {
         logger.error(`${decode(req.originalUrl)}`, {
