@@ -5,7 +5,8 @@ const express = require('express')
 const request = require('./util/request')
 const packageJSON = require('./package.json')
 const exec = require('child_process').exec
-const cache = require('./util/apicache').middleware
+const apicache = require('./util/apicache')
+const cache = apicache.middleware
 const { cookieToJson, getCookieHeader, hasCookie } = require('./util/index')
 const fileUpload = require('express-fileupload')
 const decode = require('safe-decode-uri-component')
@@ -278,10 +279,24 @@ async function constructServer(moduleDefs) {
    */
   // 只缓存 GET：POST（提交审核、上传、删除…）按 URL 缓存会把上一次的响应
   // 直接回给下一次请求 —— 表现就是「换了内容重新提交，结果还是旧的」。
+  // 只缓存「公开只读 + 没带 cookie」的 GET：这类响应可以交给 Vercel 边缘缓存，
+  // 重复访问直接由 CDN 返回，不再回源到函数（冷启动也跟着少了）。
+  // 带 cookie 的请求一律不缓存，避免把用户态数据缓存起来发给别人。
+  apicache.options({
+    headers: {
+      'cache-control':
+        'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+    },
+  })
   app.use(
     cache(
       '2 minutes',
-      (req, res) => req.method === 'GET' && res.statusCode === 200,
+      (req, res) =>
+        req.method === 'GET' &&
+        res.statusCode === 200 &&
+        !req.headers.cookie &&
+        !(req.query && req.query.cookie) &&
+        EDGE_CACHE_ROUTES.some((p) => req.path.startsWith(p)),
     ),
   )
 
@@ -414,20 +429,6 @@ async function constructServer(moduleDefs) {
 
         // 模块可以自带响应头（比如 /ttml/file 要输出 application/ttml+xml）
         if (moduleResponse.headers) res.set(moduleResponse.headers)
-        // 公开只读接口：允许 Vercel 边缘缓存，重复访问不再回源，
-        // 明显缩短「第二次开始」的等待。带 cookie 的请求一律不缓存。
-        if (
-          req.method === 'GET' &&
-          moduleResponse.status === 200 &&
-          !req.headers.cookie &&
-          !query.cookie &&
-          EDGE_CACHE_ROUTES.some((p) => req.path.startsWith(p))
-        ) {
-          res.set({
-            'Cache-Control':
-              'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
-          })
-        }
         res.status(moduleResponse.status).send(moduleResponse.body)
       } catch (/** @type {*} */ moduleResponse) {
         logger.error(`${decode(req.originalUrl)}`, {
