@@ -60,8 +60,14 @@ const characters = 'abcdefghijklmnopqrstuvwxyz'
 const charactersLength = characters.length
 
 // 预先创建HTTP/HTTPS agents并重用
-const createHttpAgent = () => new http.Agent({ keepAlive: true })
-const createHttpsAgent = () => new https.Agent({ keepAlive: true })
+//
+// 注意：以前这里是「每次请求都 new 一个 Agent」，等于完全没有 keep-alive，
+// 每个上游请求都要重新做一次 TCP+TLS 握手（150~300ms）。改成模块级单例后，
+// 同一个函数实例内到网易云的长连接会被复用。
+const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 64 })
+const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 64 })
+const createHttpAgent = () => httpAgent
+const createHttpsAgent = () => httpsAgent
 
 // 预先计算WNMCID（只计算一次）
 const WNMCID = (function () {

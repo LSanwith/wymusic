@@ -186,6 +186,19 @@ function createConsoleSpinner(message = '启动中') {
  * @param {ModuleDefinition[]} [moduleDefs] Customized module definitions [advanced]
  * @returns {Promise<import("express").Express>} The server instance.
  */
+// 可以交给边缘缓存的只读接口（都是公开数据，不含用户态）
+const EDGE_CACHE_ROUTES = [
+  '/search',
+  '/song/detail',
+  '/lyric',
+  '/album',
+  '/artist',
+  '/playlist/detail',
+  '/toplist',
+  '/inner/version',
+  '/qq/',
+]
+
 async function constructServer(moduleDefs) {
   const app = express()
   const { CORS_ALLOW_ORIGIN } = process.env
@@ -401,6 +414,20 @@ async function constructServer(moduleDefs) {
 
         // 模块可以自带响应头（比如 /ttml/file 要输出 application/ttml+xml）
         if (moduleResponse.headers) res.set(moduleResponse.headers)
+        // 公开只读接口：允许 Vercel 边缘缓存，重复访问不再回源，
+        // 明显缩短「第二次开始」的等待。带 cookie 的请求一律不缓存。
+        if (
+          req.method === 'GET' &&
+          moduleResponse.status === 200 &&
+          !req.headers.cookie &&
+          !query.cookie &&
+          EDGE_CACHE_ROUTES.some((p) => req.path.startsWith(p))
+        ) {
+          res.set({
+            'Cache-Control':
+              'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+          })
+        }
         res.status(moduleResponse.status).send(moduleResponse.body)
       } catch (/** @type {*} */ moduleResponse) {
         logger.error(`${decode(req.originalUrl)}`, {
