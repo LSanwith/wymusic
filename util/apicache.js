@@ -288,16 +288,21 @@ function ApiCache() {
       headers,
       filterBlacklistedHeaders(cacheObject.headers || {}),
       {
-        // set properly-decremented max-age header.  This ensures that max-age is in sync with the cache expiration.
-        'cache-control':
-          'max-age=' +
-          Math.max(
-            0,
-            (
-              duration / 1000 -
-              (new Date().getTime() / 1000 - cacheObject.timestamp)
-            ).toFixed(0),
-          ),
+        // 本项目改动：命中缓存时保留原本的 Cache-Control。
+        // 上游这里会强行改写成 max-age=<剩余秒数>，导致 s-maxage 丢失、
+        // Vercel 边缘无法缓存；带 s-maxage 的头原样透传。
+        'cache-control': String(
+          (cacheObject.headers && cacheObject.headers['cache-control']) || '',
+        ).includes('s-maxage')
+          ? cacheObject.headers['cache-control']
+          : 'max-age=' +
+            Math.max(
+              0,
+              (
+                duration / 1000 -
+                (new Date().getTime() / 1000 - cacheObject.timestamp)
+              ).toFixed(0),
+            ),
       },
     )
 
